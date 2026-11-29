@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Containment: Variable 7</title><script src="https://aframe.io/releases/1.7.1/aframe.min.js"></script><script>
+AFRAME.registerComponent('dice-roll',{init:function(){let rolling=false;const subjects=['THE WATCHER','THE DEALER','THE MIMIC','THE HOUND','THE NURSE','THE ANOMALY'];this.el.addEventListener('click',()=>{if(rolling)return;rolling=true;const die=this.el,number=document.querySelector('#number'),screen=document.querySelector('#screen');screen.setAttribute('value','SELECTING SUBJECT...');const timer=setInterval(()=>{number.setAttribute('value',String(1+Math.floor(Math.random()*6)));die.setAttribute('rotation',{x:Math.random()*360,y:Math.random()*360,z:Math.random()*360});},80);setTimeout(()=>{clearInterval(timer);const result=1+Math.floor(Math.random()*6);die.setAttribute('rotation','0 0 0');number.setAttribute('value',String(result));screen.setAttribute('value','SUBJECT 0'+result+'\n'+subjects[result-1]);rolling=false;},1500);});}});
+
+AFRAME.registerComponent('room-walk', {
+  init: function () {
+    this.move = {x:0,y:0}; this.turn = false;
+    this.camera = this.el.querySelector('[camera]');
+    this.forward = new THREE.Vector3();
+    this.left = this.el.querySelector('#leftHand');
+    this.right = this.el.querySelector('#rightHand');
+    this.left.addEventListener('thumbstickmoved', e => {this.move.x=e.detail.x; this.move.y=e.detail.y;});
+    this.left.addEventListener('controllerdisconnected', () => {this.move.x=0;this.move.y=0;});
+    this.right.addEventListener('thumbstickmoved', e => {
+      const x=e.detail.x;
+      if(Math.abs(x)<0.3) this.turn=false;
+      if(Math.abs(x)>0.7 && !this.turn){
+        this.turn=true;
+        const before=this.camera.object3D.getWorldPosition(new THREE.Vector3());
+        this.el.object3D.rotation.y -= Math.sign(x)*Math.PI/6;
+        this.el.object3D.updateMatrixWorld(true);
+        const after=this.camera.object3D.getWorldPosition(new THREE.Vector3());
+        this.el.object3D.position.x+=before.x-after.x;
+        this.el.object3D.position.z+=before.z-after.z;
+      }
+    });
+    this.el.sceneEl.addEventListener('exit-vr',()=>{this.move.x=0;this.move.y=0;this.turn=false;});
+  },
+  tick: function(t,dt){
+    if(!this.el.sceneEl.is('vr-mode') || !dt) return;
+    let x=this.move.x, y=this.move.y;
+    if(Math.hypot(x,y)<0.18) return;
+    this.camera.getObject3D("camera").getWorldDirection(this.forward);
+    this.forward.y=0; this.forward.normalize();
+    if(this.forward.lengthSq()<0.01) return;
+    const speed=1.25*Math.min(dt,50)/1000/Math.max(1,Math.hypot(x,y));
+    const dx=(-y*this.forward.x-x*this.forward.z)*speed;
+    const dz=(-y*this.forward.z+x*this.forward.x)*speed;
+    const p=this.el.object3D.position;
+    const head=this.camera.object3D.getWorldPosition(new THREE.Vector3());
+    const clear=(a,b)=>a>-2.55&&a<2.55&&b>-2.55&&b<2.55&&!(Math.abs(a)<1.12&&b>-1.87&&b<-.53);
+    if(clear(head.x+dx,head.z)){p.x+=dx;head.x+=dx;}
+    if(clear(head.x,head.z+dz)) p.z+=dz;
+  }
+});
+</script></head><body>
+<a-scene background="color: #080808">
+<a-light type="ambient" intensity="0.45" color="#aabbaa"></a-light>
+<a-light type="point" position="0 2.8 0" intensity="1.5" color="#ccccaa"></a-light>
+<a-box position="0 -0.1 0" width="6" height="0.2" depth="6" color="#343937"></a-box>
+<a-box position="0 3 0" width="6" height="0.1" depth="6" color="#282828"></a-box>
+<a-box position="0 1.5 -3" width="6" height="3" depth="0.2" color="#454945"></a-box>
+<a-box position="0 1.5 3" width="6" height="3" depth="0.2" color="#454945"></a-box>
+<a-box position="-3 1.5 0" width="0.2" height="3" depth="6" color="#353935"></a-box>
+<a-box position="3 1.5 0" width="0.2" height="3" depth="6" color="#353935"></a-box>
+<a-box position="0 1.2 -2.85" width="1.6" height="2.4" depth="0.15" color="#151515"></a-box>
+<a-box position="0 2.55 -2.7" width="0.6" height="0.12" depth="0.1" material="color: red; emissive: red; emissiveIntensity: 0.7"></a-box>
+<a-box position="0 0.95 -1.2" width="1.8" height="0.12" depth="0.9" color="#5c605e" metalness="0.5"></a-box>
+<a-box position="-0.7 0.45 -1.2" width="0.12" height="0.9" depth="0.65" color="#303030"></a-box>
+<a-box position="0.7 0.45 -1.2" width="0.12" height="0.9" depth="0.65" color="#303030"></a-box>
+<a-box id="die" class="interactive" dice-roll position="0 1.15 -1.1" width="0.28" height="0.28" depth="0.28" color="#bdb9a5"><a-text id="number" value="?" position="0 0 0.145" align="center" color="black" width="1.4"></a-text></a-box>
+<a-box position="0 1.65 -2.6" width="1.8" height="0.65" depth="0.1" color="#080e08"></a-box>
+<a-text id="screen" value="EMPLOYEE 07\nROLL THE DIE" position="0 1.65 -2.53" align="center" width="2.5" color="#55ff77"></a-text>
+<a-text value="CONTAINMENT: VARIABLE 7" position="0 2.8 -2.85" align="center" width="4" color="#bbbbbb"></a-text>
+<a-text value="EMPLOYEE 07" position="-2.85 1.7 0" rotation="0 90 0" align="center" width="3" color="#aaaaaa"></a-text>
+<a-entity id="player" room-walk position="0 0 0.5"><a-entity camera position="0 1.6 0" look-controls><a-entity cursor="rayOrigin: mouse" raycaster="objects: .interactive"></a-entity></a-entity><a-entity id="leftHand" laser-controls="hand: left" raycaster="objects: .interactive"></a-entity><a-entity id="rightHand" laser-controls="hand: right" raycaster="objects: .interactive"></a-entity></a-entity>
+</a-scene></body></html>
