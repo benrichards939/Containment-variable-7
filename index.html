@@ -14,7 +14,7 @@ AFRAME.registerComponent('physical-die', {
  setScreen:function(s){document.getElementById('screen').setAttribute('value',s);},
  grab:function(h){if(this.state==='held')return; const p=h.object3D.getWorldPosition(new THREE.Vector3());if(p.distanceTo(this.el.object3D.position)>.42)return;this.hand=h;this.state='held';this.samples=0;this.vel.set(0,0,0);this.setScreen('RELEASE GRIP TO ROLL');},
  release:function(){this.hand=null;this.state='flight';this.age=0;this.vel.clampLength(0,5);this.setScreen('ROLLING...');},
- reset:function(){this.state='idle';this.hand=null;this.el.object3D.position.set(0,1.12,-1.1);this.el.object3D.rotation.set(0,0,0);this.setScreen('EMPLOYEE 07 | BUILD 0.08\nGRIP OR TRIGGER THE DIE');},
+ reset:function(){this.state='idle';this.hand=null;this.el.object3D.position.set(0,1.12,-1.1);this.el.object3D.rotation.set(0,0,0);this.setScreen('EMPLOYEE 07 | BUILD 0.09\nGRIP OR TRIGGER THE DIE');},
  finish:function(){const o=this.el.object3D;const faces=[[0,1,0],[0,-1,0],[1,0,0],[-1,0,0],[0,0,1],[0,0,-1]];const n=1+Math.floor(Math.random()*6);const v=new THREE.Vector3(...faces[n-1]);o.quaternion.setFromUnitVectors(v,new THREE.Vector3(0,1,0));this.state='idle';this.setScreen('SUBJECT 0'+n+'\n'+this.subjects[n-1]);this.el.sceneEl.emit('subject-selected',{number:n,name:this.subjects[n-1]});},
  tick:function(t,dt){if(!dt)return;const d=Math.min(dt,50)/1000,o=this.el.object3D;
   if(this.state==='held'&&this.hand){const h=this.hand.object3D;h.getWorldQuaternion(this.q);this.pos.set(0,0,-.09).applyQuaternion(this.q).add(h.getWorldPosition(new THREE.Vector3()));if(this.samples++){const v=this.pos.clone().sub(this.last).divideScalar(d);this.vel.lerp(v,.4);}this.last.copy(this.pos);o.position.copy(this.pos);o.quaternion.copy(this.q);return;}
@@ -61,8 +61,8 @@ AFRAME.registerComponent('room-walk', {
     const dz=(-y*this.forward.z+x*this.forward.x)*speed;
     const doorOpen=scene.dataset.dooropen==='1';
     const inMain=(a,b)=>a>-2.55&&a<2.55&&b>-2.55&&b<2.55&&!(Math.abs(a)<1.12&&b>-1.87&&b<-.53);
-    const inCorridor=(a,b)=>doorOpen&&a>-1.08&&a<1.08&&b<=-2.55&&b>-8.3;
-    const inWard=(a,b)=>doorOpen&&a>-4.05&&a<4.05&&b<=-8.3&&b>-16.7&&!(a>1.75&&a<3.85&&b>-11.8&&b<-9.1)&&!(a<-2.05&&a>-3.85&&b>-12.2&&b<-9.1);
+    const inCorridor=(a,b)=>doorOpen&&a>-.62&&a<.62&&b<=-2.55&&b>-8.3;
+    const inWard=(a,b)=>doorOpen&&scene.components['caretaker-game'].selected===5&&a>-3.75&&a<3.75&&b<=-8.3&&b>-16.7&&!(a>1.75&&a<3.85&&b>-10.5&&b<-9.3)&&!(a<-2.05&&a>-3.85&&b>-10.65&&b<-9.35);
     const clear=(a,b)=>inMain(a,b)||inCorridor(a,b)||inWard(a,b);
     if(clear(this.head.x+dx,this.head.z)){rig.position.x+=dx;this.head.x+=dx;}
     if(clear(this.head.x,this.head.z+dz))rig.position.z+=dz;
@@ -146,23 +146,24 @@ AFRAME.registerComponent('carry-item', {
  init:function(){
   this.heldBy=null; this.offset=new THREE.Vector3(0,0,-.12); this.home=this.el.object3D.position.clone(); this.startY=this.home.y; this.resolved=false;
   this.onGrip=this.tryGrab.bind(this); this.onRelease=this.release.bind(this);
-  this.el.sceneEl.addEventListener('loaded',()=>{
-   ['leftHand','rightHand'].forEach(id=>{const h=document.getElementById(id); if(!h) return; h.addEventListener('gripdown',()=>this.tryGrab(h)); h.addEventListener('gripup',()=>this.release(h));});
-  });
+  const bind=()=>{
+   ['leftHand','rightHand'].forEach(id=>{const h=document.getElementById(id); if(!h) return; h.addEventListener('gripdown',()=>this.tryGrab(h)); h.addEventListener('gripup',()=>this.release(h));h.addEventListener('controllerdisconnected',()=>this.release(h));});
+  }; if(this.el.sceneEl.hasLoaded)bind();else this.el.sceneEl.addEventListener('loaded',bind,{once:true});
+  this.el.addEventListener('click',e=>{const h=e.detail.cursorEl;if(h&&['leftHand','rightHand'].includes(h.id)){if(this.heldBy===h)this.release(h);else this.tryGrab(h,true);}});
  },
- tryGrab:function(hand){
-  if(this.resolved) return;
+ tryGrab:function(hand,remote=false){
+  if(this.resolved || !this.el.object3D.visible) return;
   const game=this.el.sceneEl.components['caretaker-game'];
   if(!game || !game.canUse(this.data.kind)) return;
   if(this.heldBy || hand.dataset.holding==='1') return;
   const hp=hand.object3D.getWorldPosition(new THREE.Vector3());
   const ip=this.el.object3D.getWorldPosition(new THREE.Vector3());
-  if(hp.distanceTo(ip)>.28) return;
+  if(hp.distanceTo(ip)>(remote?2.2:.55)) return;
   this.heldBy=hand; hand.dataset.holding='1';
  },
  release:function(hand){
   if(this.heldBy!==hand) return;
-  delete hand.dataset.holding; this.heldBy=null;
+  delete hand.dataset.holding; this.heldBy=null; this.el.object3D.position.copy(this.home);
  },
  markResolved:function(color){ this.resolved=true; this.heldBy&&delete this.heldBy.dataset.holding; this.heldBy=null; if(color) this.el.setAttribute('color',color); },
  tick:function(){
@@ -188,7 +189,7 @@ AFRAME.registerComponent('carry-item', {
  }
 });
 AFRAME.registerComponent('caretaker-sway', {
- tick:function(t){ const o=this.el.object3D; o.position.y=Math.sin(t/500)*.03; o.position.x=Math.sin(t/1400)*0.55; o.rotation.z=Math.sin(t/800)*.05; o.rotation.y=Math.sin(t/1700)*0.28; }
+ tick:function(t){ const o=this.el.object3D; const g=this.el.sceneEl.components['caretaker-game']; if(g&&g.state==='infected')return; o.position.y=Math.sin(t/500)*.03; o.position.x=Math.sin(t/1400)*0.55; o.rotation.z=Math.sin(t/800)*.05; o.rotation.y=Math.sin(t/1700)*0.28; }
 });
 AFRAME.registerComponent('caretaker-game', {
  init:function(){
@@ -197,15 +198,15 @@ AFRAME.registerComponent('caretaker-game', {
   this.caretaker=document.getElementById('caretaker'); this.infectedHand=document.getElementById('infectedHand'); this.returnHint=document.getElementById('returnHint');
   this.items=[document.getElementById('itemA'),document.getElementById('itemB'),document.getElementById('itemC')]; this.voidItem=document.getElementById('itemVoid'); this.syringe=document.getElementById('wardSyringe');
   this.scene.dataset.dooropen='0';
-  this.scene.addEventListener('subject-selected',e=>{ if(e.detail.number===5) this.startWard(); });
+  this.scene.addEventListener('subject-selected',e=>{ if(this.state!=='idle')return; this.scene.dataset.dooropen='1'; this.door.setAttribute('position','0 3.9 -2.85'); this.selected=e.detail.number; if(e.detail.number===5)this.startWard(); else this.setScreen('SUBJECT 0'+e.detail.number+'\n'+e.detail.name+'\nDOMAIN NOT AVAILABLE YET'); });
  },
- canUse:function(kind){ return this.state!=='idle' && !(this.state==='resolved'); },
+ canUse:function(kind){ return this.state==='active' ? kind==='normal'||kind==='void'||kind==='syringe' : this.state==='infected' ? kind==='syringe'||kind==='hand' : false; },
  setScreen:function(s){ this.screen.setAttribute('value',s); },
  say:function(s){ this.wardText.setAttribute('value',s); try{ if(window.speechSynthesis){ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(s); u.rate=.82; u.pitch=.58; speechSynthesis.speak(u);} }catch(e){} },
  startWard:function(){
   if(this.state!=='idle') return;
-  this.state='active'; this.scene.dataset.dooropen='1'; this.door.object3D.position.y=3.9; this.normalLeft=3; this.voidStart=performance.now();
-  this.setScreen('SUBJECT 05\nTHE CARETAKER\nDOOR OPEN - ENTER THE WARD'); this.wardText.setAttribute('value','1 CLEAN PALE OBJECTS  2 DO NOT CLEAN THE VOID OBJECT');
+  this.state='entering'; this.scene.dataset.dooropen='1'; this.door.setAttribute('position','0 3.9 -2.85'); this.normalLeft=3; this.voidStart=null;
+  this.setScreen('SUBJECT 05\nTHE CARETAKER\nDOOR OPEN - ENTER THE WARD'); this.wardText.setAttribute('value','CLEAN THE OBJECTS');
   this.say('INFECTED');
  },
  inZone:function(id,pos){ const z=document.getElementById(id).object3D.getWorldPosition(new THREE.Vector3()); return z.distanceTo(pos)<.45; },
@@ -213,18 +214,18 @@ AFRAME.registerComponent('caretaker-game', {
   if(comp.resolved) return;
   if(comp.data.kind==='normal'){
     comp.markResolved('#5fcf76'); comp.el.setAttribute('material','color:#5fcf76; emissive:#49b95f; emissiveIntensity:.45'); comp.el.object3D.position.set(comp.data.slotX,comp.data.slotY,comp.data.slotZ); comp.el.object3D.rotation.set(0,0,0); this.normalLeft=Math.max(0,this.normalLeft-1);
-    this.setScreen('CLEAN ITEMS: '+(3-this.normalLeft)+'/3\nAVOID THE BLACK VOID OBJECT');
+    this.setScreen('CLEAN ITEMS: '+(3-this.normalLeft)+'/3\nCONTINUE DISINFECTION');
     if(this.normalLeft===0) this.say('GOOD... NOW THE LAST ONE');
   } else if(comp.data.kind==='void') {
-    this.say('NO... INFECTED');
+    if(this.voidStart===null){this.voidStart=this.scene.time;this.say('NO... INFECTED');}
   }
  },
  infectCaretaker:function(){
   if(this.state!=='active') return;
   this.state='infected';
-  this.voidItem.setAttribute('visible','false'); document.getElementById('caretakerTorso').setAttribute('color','#2e2222'); document.getElementById('caretakerHead').setAttribute('color','#1a1a1a');
-  this.infectedHand.setAttribute('visible','true'); this.returnHint.setAttribute('visible','true');
-  this.setScreen('THE CARETAKER IS INFECTED\n1 INJECT HER  2 LEAVE  3 WASH HER HAND');
+  this.voidItem.components['carry-item'].markResolved(); this.voidItem.setAttribute('visible','false'); document.getElementById('caretakerTorso').setAttribute('color','#2e2222'); document.getElementById('caretakerHead').setAttribute('color','#1a1a1a');
+  this.infectedHand.object3D.position.copy(this.caretaker.object3D.localToWorld(new THREE.Vector3(.38,1.16,0))); this.infectedHand.components['carry-item'].home.copy(this.infectedHand.object3D.position); this.infectedHand.setAttribute('visible','true'); this.returnHint.setAttribute('visible','true');
+  this.setScreen('THE CARETAKER IS INFECTED\nCONTAINMENT FAILURE');
   this.say("LEAVE. INFECTED. I\'LL TAKE CARE OF YOU.");
  },
  injectCaretaker:function(syringe){
@@ -237,24 +238,25 @@ AFRAME.registerComponent('caretaker-game', {
   this.infectedHand.setAttribute('visible','false'); this.setScreen('OUTCOME: SALVATION\nYOU SAVED THE CARETAKER'); this.say('clean... i am clean');
  },
  tick:function(t){
+  if(this.state==='entering'){const cam=this.scene.camera;if(cam&&cam.getWorldPosition(new THREE.Vector3()).z<-8.6){this.state='active';this.say('CLEAN THE OBJECTS.');}}
   if(this.state==='active'){
-   const left=Math.max(0,10-(t-this.voidStart)/1000); this.returnHint.setAttribute('visible','false');
-   if(left>0) this.wardText.setAttribute('value','CLEAN 3 PALE OBJECTS - LEAVE THE VOID OBJECT  |  VOID IN '+left.toFixed(0));
+   const left=this.voidStart===null?10:Math.max(0,10-(t-this.voidStart)/1000); this.returnHint.setAttribute('visible','false');
+   if(left>0) this.wardText.setAttribute('value','CLEAN OBJECTS: '+(3-this.normalLeft)+'/3'+(this.voidStart===null?'':' | '+Math.ceil(left)+'s'));
    if(left<=0) this.infectCaretaker();
   } else if(this.state==='infected') {
    if(!this._nextTalk || t>this._nextTalk){ this._nextTalk=t+2800; this.say(this.lines[this.talkIndex++%this.lines.length]); }
-   const rig=document.getElementById('player').object3D.position; if(rig.z>-2.25){ this.state='resolved'; this.setScreen('OUTCOME: ABANDONMENT\nYOU LEFT THE CARETAKER'); this.say('LEAVE'); }
+   const rig=this.scene.camera.getWorldPosition(new THREE.Vector3()); if(rig.z>-2.25){ this.state='resolved'; this.setScreen('OUTCOME: ABANDONMENT\nYOU LEFT THE CARETAKER'); this.say('LEAVE'); }
   }
  }
 });
 
 </script></head><body>
-<div id="build" style="position:fixed;top:8px;left:8px;z-index:9999;color:white;background:#222;padding:8px;font:14px monospace;pointer-events:none">BUILD 0.08 - CLEAN WARD</div><a-scene awakening caretaker-game chamber-atmosphere background="color: #080808">
+<div id="build" style="position:fixed;top:8px;left:8px;z-index:9999;color:white;background:#222;padding:8px;font:14px monospace;pointer-events:none">BUILD 0.09 - CLEAN WARD</div><a-scene awakening caretaker-game chamber-atmosphere background="color: #080808">
 <a-light type="ambient" intensity="0.48" color="#aabbaa"></a-light>
 <a-light id="main-light" type="point" position="0 2.65 0" intensity="1.2" color="#ccccaa"></a-light>
 <a-box position="0 -0.1 0" width="6" height="0.2" depth="6" data-surface="tile" color="#ffffff"></a-box>
 <a-box position="0 3 0" width="6" height="0.1" depth="6" data-surface="metal" color="#b4b4b4"></a-box>
-<a-box position="0 1.5 -3" width="6" height="3" depth="0.2" data-surface="wall" color="#ffffff"></a-box>
+<a-box position="-1.9 1.5 -3" width="2.2" height="3" depth="0.2" data-surface="wall" color="#ffffff"></a-box><a-box position="1.9 1.5 -3" width="2.2" height="3" depth="0.2" data-surface="wall" color="#ffffff"></a-box><a-box position="0 2.75 -3" width="1.6" height=".5" depth=".2" data-surface="wall" color="#ffffff"></a-box>
 <a-box position="0 1.5 3" width="6" height="3" depth="0.2" data-surface="wall" color="#ffffff"></a-box>
 <a-box position="-3 1.5 0" width="0.2" height="3" depth="6" data-surface="wall" color="#ffffff"></a-box>
 <a-box position="3 1.5 0" width="0.2" height="3" depth="6" data-surface="wall" color="#ffffff"></a-box>
@@ -265,10 +267,10 @@ AFRAME.registerComponent('caretaker-game', {
 <a-box position="0.7 0.45 -1.2" width="0.12" height="0.9" depth="0.65" color="#303030"></a-box>
 <a-box id="die" class="interactive" physical-die position="0 1.15 -1.1" width="0.28" height="0.28" depth="0.28" color="#bdb9a5"><a-text value="1" position="0 .145 0" rotation="-90 0 0" align="center" color="black" width="1.4"></a-text><a-text value="2" position="0 -.145 0" rotation="90 0 0" align="center" color="black" width="1.4"></a-text><a-text value="3" position=".145 0 0" rotation="0 90 0" align="center" color="black" width="1.4"></a-text><a-text value="4" position="-.145 0 0" rotation="0 -90 0" align="center" color="black" width="1.4"></a-text><a-text value="5" position="0 0 .145" rotation="0 0 0" align="center" color="black" width="1.4"></a-text><a-text value="6" position="0 0 -.145" rotation="0 180 0" align="center" color="black" width="1.4"></a-text></a-box>
 <a-box id="recall" class="interactive" position=".65 1.045 -1.05" width=".18" height=".07" depth=".18" color="#a32626"><a-text value="RESET" rotation="-90 0 0" position="0 .04 0" align="center" width=".65" color="white"></a-text></a-box>
-<a-box position="0 1.65 -2.6" width="1.8" height="0.65" depth="0.1" color="#080e08"></a-box>
-<a-text id="screen" value="EMPLOYEE 07\nGRIP OR TRIGGER THE DIE" position="0 1.65 -2.53" align="center" width="2.5" color="#55ff77"></a-text>
+<a-box position="1.85 1.65 -2.83" width="1.8" height="0.65" depth="0.1" color="#080e08"></a-box>
+<a-text id="screen" value="EMPLOYEE 07\nGRIP OR TRIGGER THE DIE" position="1.85 1.65 -2.76" align="center" width="2.5" color="#55ff77"></a-text>
 <a-text value="CONTAINMENT: VARIABLE 7" position="0 2.8 -2.85" align="center" width="4" color="#bbbbbb"></a-text>
-<a-text value="EMPLOYEE 07 | BUILD 0.08" position="-2.85 1.7 0" rotation="0 90 0" align="center" width="3" color="#aaaaaa"></a-text>
+<a-text value="EMPLOYEE 07 | BUILD 0.09" position="-2.85 1.7 0" rotation="0 90 0" align="center" width="3" color="#aaaaaa"></a-text>
 <a-box position="-2.35 1.5 -2.83" width="0.12" height="2.85" depth="0.15" color="#292e2b" ></a-box>
 <a-box position="2.35 1.5 -2.83" width="0.12" height="2.85" depth="0.15" color="#292e2b" ></a-box>
 <a-box position="-2.85 .16 -2" width="0.09" height="0.24" depth="1.35" color="#303831" ></a-box>
@@ -315,14 +317,14 @@ AFRAME.registerComponent('caretaker-game', {
 <a-box position="-1.35 1.75 -2.70" width="0.25" height="0.018" depth="0.018" color="#111613" ></a-box>
 <a-box position="-1.35 1.80 -2.70" width="0.25" height="0.018" depth="0.018" color="#111613" ></a-box>
 <a-text value="INTERCOM" position="-1.35 1.99 -2.69" rotation="0 0 0" align="center" width="0.55" color="#b8c5ae"></a-text>
-<a-text value="BUILD 0.08" position="1.55 2.22 -2.72" rotation="0 0 0" align="center" width="1.2" color="#b8c5ae"></a-text>
+<a-text value="BUILD 0.09" position="1.55 2.22 -2.72" rotation="0 0 0" align="center" width="1.2" color="#b8c5ae"></a-text>
 
 
-<a-box position="0 -0.1 -5.35" width="2.1" height="0.2" depth="5.7" color="#e3e6e6"></a-box>
+<a-light type="point" position="0 2.6 -5.5" intensity=".8" color="#e8f4ff"></a-light><a-light type="point" position="0 2.7 -12" intensity="1.5" color="#f2ffff"></a-light><a-box position="0 -0.1 -5.35" width="2.1" height="0.2" depth="5.7" color="#e3e6e6"></a-box>
 <a-box position="0 3 -5.35" width="2.1" height="0.1" depth="5.7" color="#d7dfe3"></a-box>
 <a-box position="-1.05 1.5 -5.35" width="0.08" height="3" depth="5.7" color="#e7eef1"></a-box>
 <a-box position="1.05 1.5 -5.35" width="0.08" height="3" depth="5.7" color="#e7eef1"></a-box>
-<a-box position="0 1.5 -8.15" width="2.1" height="3" depth="0.08" color="#e7eef1"></a-box>
+
 <a-box position="0 2.55 -5.35" width="1.2" height="0.08" depth="5.1" color="#c8d6dd"></a-box>
 <a-box position="0 2.45 -5.35" width="0.9" height="0.05" depth="4.7" color="#f7ffff" material="emissive:#efffff; emissiveIntensity:.38"></a-box>
 <a-text value="WARD ACCESS CORRIDOR" position="0 2.45 -5.55" align="center" width="2.5" color="#dce9f8"></a-text>
@@ -331,16 +333,16 @@ AFRAME.registerComponent('caretaker-game', {
 <a-box position="0 1.5 -16.7" width="8.2" height="3" depth="0.2" color="#edf2f3"></a-box>
 <a-box position="-4.1 1.5 -12.4" width="0.2" height="3" depth="8.6" color="#edf2f3"></a-box>
 <a-box position="4.1 1.5 -12.4" width="0.2" height="3" depth="8.6" color="#edf2f3"></a-box>
-<a-box position="0 1.5 -8.15" width="1.8" height="3" depth="0.2" color="#edf2f3"></a-box>
-<a-box position="-2.95 1.5 -8.15" width="2.5" height="3" depth="0.2" color="#edf2f3"></a-box>
-<a-box position="2.95 1.5 -8.15" width="2.5" height="3" depth="0.2" color="#edf2f3"></a-box>
+
+<a-box position="-2.55 1.5 -8.15" width="3.3" height="3" depth="0.2" color="#edf2f3"></a-box>
+<a-box position="2.55 1.5 -8.15" width="3.3" height="3" depth="0.2" color="#edf2f3"></a-box>
 <a-box position="0 0.02 -12.4" width="8.0" height="0.02" depth="8.4" color="#d8e3ea"></a-box>
 <a-box position="0 0.03 -12.4" width="7.8" height="0.02" depth="8.2" color="#eef6fb"></a-box>
 <a-box position="-2.8 1.0 -10.0" width="1.7" height="1.05" depth=".85" color="#aebec7"></a-box>
 <a-box position="-2.8 1.53 -10.0" width="1.45" height=".14" depth=".62" color="#f7fbfb"></a-box>
 <a-box position="-2.8 1.15 -9.66" width=".24" height=".18" depth=".18" color="#c6d3db"></a-box>
 <a-box position="-2.55 1.17 -9.63" width=".12" height=".08" depth=".28" color="#94abb8"></a-box>
-<a-box id="sinkZone" position="-2.8 1.23 -10.0" width=".6" height=".18" depth=".42" visible="false"></a-box>
+<a-box id="sinkZone" position="-2.8 1.67 -9.8" width=".6" height=".18" depth=".42" visible="false"></a-box>
 <a-text value="SINK" position="-2.8 1.82 -9.55" align="center" width="1.2" color="#5b6d83"></a-text>
 <a-box position="2.45 0.72 -9.85" width="1.85" height=".12" depth=".8" color="#c7d4db"></a-box>
 <a-box position="2.45 0.42 -9.85" width="1.78" height=".6" depth=".72" color="#aab8bf"></a-box>
@@ -371,16 +373,15 @@ AFRAME.registerComponent('caretaker-game', {
 <a-box id="infectedHand" carry-item="kind: hand" class="interactive" position=".38 1.16 -12.03" width=".12" height=".12" depth=".12" color="#1a1a1a" visible="false"></a-box>
 <a-box position="-2.8 0.55 -14.7" width="1.8" height=".25" depth="2.9" color="#f4f7f7"></a-box>
 <a-box position="-2.8 1.05 -15.35" width="1.55" height=".55" depth="1.45" color="#f9fbfb"></a-box>
-<a-box position="-1.3 1.45 -12.4" width=".05" height="2.3" depth="4.1" color="#d4dde0"></a-box>
-<a-box position="-.2 1.45 -12.4" width=".05" height="2.3" depth="4.1" color="#d4dde0"></a-box>
+<a-box position="-3.9 1.45 -12.4" width=".05" height="2.3" depth="4.1" color="#d4dde0"></a-box>
+<a-box position="-3.8 1.45 -12.4" width=".05" height="2.3" depth="4.1" color="#d4dde0"></a-box>
 <a-box position="2.95 2.15 -15.75" width="1.75" height=".58" depth=".08" color="#d8edf6"></a-box>
 <a-text value="STERILE PROCEDURE" position="2.95 2.15 -15.67" align="center" width="2.2" color="#183040"></a-text>
 <a-text id="wardStatus" value="AWAITING SUBJECT" position="0 2.55 -12.4" align="center" width="5.2" color="#6a8795"></a-text>
-<a-text id="returnHint" value="RETURN TO THE CHAMBER" position="0 2.25 -8.65" align="center" width="2.7" color="#d2e4f3" visible="false"></a-text>
+<a-text id="returnHint" value="RETURN TO THE CHAMBER" position="0 2.25 -8.65" rotation="0 180 0" align="center" width="2.7" color="#d2e4f3" visible="false"></a-text>
 <a-box position="3.1 1.6 -11.0" width="1.65" height="1.9" depth="0.06" color="#eff4f0"></a-box>
 <a-text value="PROCEDURE
 1 CLEAN THE PALE OBJECTS
-2 LEAVE THE BLACK VOID OBJECT
-3 IF SHE IS INFECTED: INJECT, LEAVE, OR WASH HER HAND" position="3.1 1.93 -10.94" align="center" width="1.82" color="#203124"></a-text>
+" position="3.1 1.93 -10.94" align="center" width="1.82" color="#203124"></a-text>
 <a-entity id="player" employee-body room-walk position="0 0 0.5"><a-entity camera position="0 1.6 0" look-controls><a-plane id="wakeFade" position="0 0 -.18" width="2" height="2" visible="false" material="shader: flat; color: #000; transparent: true; opacity: 1; depthTest: false; depthWrite: false"></a-plane><a-text id="wakeText" value="" position="0 -.24 -.9" align="center" width="1.65" color="#c3e3b9" visible="false" material="depthTest: false"></a-text><a-entity cursor="rayOrigin: mouse" raycaster="objects: .interactive"></a-entity></a-entity><a-entity id="leftHand" laser-controls="hand: left; model: false" raycaster="objects: .interactive"><a-box position="0 -.025 -.045" width=".085" height=".055" depth=".12" color="#676f65"></a-box><a-box position="0 -.025 -.115" width=".078" height=".038" depth=".045" color="#313832"></a-box><a-box position="0 -.025 .04" width=".092" height=".065" depth=".06" color="#a4a49a"></a-box><a-text value="07" position="0 .045 -.045" rotation="-90 0 0" align="center" width=".35" color="#ebe4cb"></a-text></a-entity><a-entity id="rightHand" laser-controls="hand: right; model: false" raycaster="objects: .interactive"><a-box position="0 -.025 -.045" width=".085" height=".055" depth=".12" color="#676f65"></a-box><a-box position="0 -.025 -.115" width=".078" height=".038" depth=".045" color="#313832"></a-box><a-box position="0 -.025 .04" width=".092" height=".065" depth=".06" color="#a4a49a"></a-box><a-text value="07" position="0 .045 -.045" rotation="-90 0 0" align="center" width=".35" color="#ebe4cb"></a-text></a-entity></a-entity>
 </a-scene></body></html>
