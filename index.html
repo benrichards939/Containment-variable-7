@@ -1,8 +1,47 @@
 <!DOCTYPE html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Containment: Variable 7</title><script src="https://aframe.io/releases/1.7.1/aframe.min.js"></script><script>
-AFRAME.registerComponent('dice-roll',{init:function(){let rolling=false;const subjects=['THE WATCHER','THE DEALER','THE MIMIC','THE HOUND','THE MARIONETTE','THE ANOMALY'];this.el.addEventListener('click',()=>{if(rolling)return;rolling=true;const die=this.el,number=document.querySelector('#number'),screen=document.querySelector('#screen');screen.setAttribute('value','SELECTING SUBJECT...');const timer=setInterval(()=>{number.setAttribute('value',String(1+Math.floor(Math.random()*6)));die.setAttribute('rotation',{x:Math.random()*360,y:Math.random()*360,z:Math.random()*360});},80);setTimeout(()=>{clearInterval(timer);const result=1+Math.floor(Math.random()*6);die.setAttribute('rotation','0 0 0');number.setAttribute('value',String(result));screen.setAttribute('value','SUBJECT 0'+result+'\n'+subjects[result-1]);rolling=false;},1500);});}});
+AFRAME.registerComponent('dice-roll',{init:function(){let rolling=false;const subjects=['THE WATCHER','THE DEALER','THE MIMIC','THE HOUND','THE CARETAKER','THE ANOMALY'];this.el.addEventListener('click',()=>{if(rolling)return;rolling=true;const die=this.el,number=document.querySelector('#number'),screen=document.querySelector('#screen');screen.setAttribute('value','SELECTING SUBJECT...');const timer=setInterval(()=>{number.setAttribute('value',String(1+Math.floor(Math.random()*6)));die.setAttribute('rotation',{x:Math.random()*360,y:Math.random()*360,z:Math.random()*360});},80);setTimeout(()=>{clearInterval(timer);const result=1+Math.floor(Math.random()*6);die.setAttribute('rotation','0 0 0');number.setAttribute('value',String(result));screen.setAttribute('value','SUBJECT 0'+result+'\n'+subjects[result-1]);rolling=false;},1500);});}});
+
+AFRAME.registerComponent('room-walk', {
+  init: function () { this.turn = false; this.forward = new THREE.Vector3(); this.head = new THREE.Vector3(); this.after = new THREE.Vector3(); },
+  tick: function(t,dt) {
+    const scene=this.el.sceneEl, xr=scene.renderer && scene.renderer.xr;
+    const session=xr && xr.getSession();
+    if(!session || !dt || !scene.camera) { this.turn=false; return; }
+    let x=0,y=0,r=0;
+    for(const source of session.inputSources) {
+      if(!source.gamepad) continue;
+      const axes=source.gamepad.axes;
+      const i=axes.length>=4?2:0;
+      if(source.handedness==='left'){x=axes[i]||0;y=axes[i+1]||0;}
+      if(source.handedness==='right')r=axes[i]||0;
+    }
+    const camera=xr.getCamera();
+    const view=camera.cameras && camera.cameras.length?camera.cameras[0]:scene.camera;
+    const rig=this.el.object3D;
+    view.getWorldPosition(this.head);
+    if(Math.abs(r)<0.3)this.turn=false;
+    if(Math.abs(r)>0.7 && !this.turn){
+      this.turn=true;
+      const angle=-Math.sign(r)*Math.PI/6;
+      const ox=this.head.x-rig.position.x, oz=this.head.z-rig.position.z;
+      rig.rotation.y+=angle;
+      rig.position.x=this.head.x-(ox*Math.cos(angle)+oz*Math.sin(angle));
+      rig.position.z=this.head.z-(-ox*Math.sin(angle)+oz*Math.cos(angle));
+    }
+    if(Math.hypot(x,y)<0.18)return;
+    this.forward.set(0,0,-1).transformDirection(view.matrixWorld);
+    this.forward.y=0; this.forward.normalize();
+    const speed=1.25*Math.min(dt,50)/1000/Math.max(1,Math.hypot(x,y));
+    const dx=(-y*this.forward.x-x*this.forward.z)*speed;
+    const dz=(-y*this.forward.z+x*this.forward.x)*speed;
+    const clear=(a,b)=>a>-2.55&&a<2.55&&b>-2.55&&b<2.55&&!(Math.abs(a)<1.12&&b>-1.87&&b<-.53);
+    if(clear(this.head.x+dx,this.head.z)){rig.position.x+=dx;this.head.x+=dx;}
+    if(clear(this.head.x,this.head.z+dz))rig.position.z+=dz;
+  }
+});
 </script></head><body>
-<a-scene background="color: #080808">
+<div id="build" style="position:fixed;top:8px;left:8px;z-index:9999;color:white;background:#222;padding:8px;font:14px monospace;pointer-events:none">BUILD 0.03 - THE CARETAKER</div><a-scene background="color: #080808">
 <a-light type="ambient" intensity="0.45" color="#aabbaa"></a-light>
 <a-light type="point" position="0 2.8 0" intensity="1.5" color="#ccccaa"></a-light>
 <a-box position="0 -0.1 0" width="6" height="0.2" depth="6" color="#343937"></a-box>
@@ -20,6 +59,6 @@ AFRAME.registerComponent('dice-roll',{init:function(){let rolling=false;const su
 <a-box position="0 1.65 -2.6" width="1.8" height="0.65" depth="0.1" color="#080e08"></a-box>
 <a-text id="screen" value="EMPLOYEE 07\nROLL THE DIE" position="0 1.65 -2.53" align="center" width="2.5" color="#55ff77"></a-text>
 <a-text value="CONTAINMENT: VARIABLE 7" position="0 2.8 -2.85" align="center" width="4" color="#bbbbbb"></a-text>
-<a-text value="EMPLOYEE 07" position="-2.85 1.7 0" rotation="0 90 0" align="center" width="3" color="#aaaaaa"></a-text>
-<a-entity id="player" position="0 0 0.5"><a-entity camera position="0 1.6 0" look-controls><a-entity cursor="rayOrigin: mouse" raycaster="objects: .interactive"></a-entity></a-entity><a-entity laser-controls="hand: left" raycaster="objects: .interactive"></a-entity><a-entity laser-controls="hand: right" raycaster="objects: .interactive"></a-entity></a-entity>
+<a-text value="EMPLOYEE 07 | BUILD 0.03" position="-2.85 1.7 0" rotation="0 90 0" align="center" width="3" color="#aaaaaa"></a-text>
+<a-entity id="player" room-walk position="0 0 0.5"><a-entity camera position="0 1.6 0" look-controls><a-entity cursor="rayOrigin: mouse" raycaster="objects: .interactive"></a-entity></a-entity><a-entity id="leftHand" laser-controls="hand: left" raycaster="objects: .interactive"></a-entity><a-entity id="rightHand" laser-controls="hand: right" raycaster="objects: .interactive"></a-entity></a-entity>
 </a-scene></body></html>
