@@ -14,7 +14,7 @@ AFRAME.registerComponent('physical-die', {
  setScreen:function(s){document.getElementById('screen').setAttribute('value',s);},
  grab:function(h){if(this.state==='held')return; const p=h.object3D.getWorldPosition(new THREE.Vector3());if(p.distanceTo(this.el.object3D.position)>.42)return;this.hand=h;this.state='held';this.samples=0;this.vel.set(0,0,0);this.setScreen('RELEASE GRIP TO ROLL');},
  release:function(){this.hand=null;this.state='flight';this.age=0;this.vel.clampLength(0,5);this.setScreen('ROLLING...');},
- reset:function(){this.state='idle';this.hand=null;this.el.object3D.position.set(0,1.12,-1.1);this.el.object3D.rotation.set(0,0,0);this.setScreen('EMPLOYEE 07 | BUILD 0.06\nGRIP OR TRIGGER THE DIE');},
+ reset:function(){this.state='idle';this.hand=null;this.el.object3D.position.set(0,1.12,-1.1);this.el.object3D.rotation.set(0,0,0);this.setScreen('EMPLOYEE 07 | BUILD 0.06.1\nGRIP OR TRIGGER THE DIE');},
  finish:function(){const o=this.el.object3D;const faces=[[0,1,0],[0,-1,0],[1,0,0],[-1,0,0],[0,0,1],[0,0,-1]];const n=1+Math.floor(Math.random()*6);const v=new THREE.Vector3(...faces[n-1]);o.quaternion.setFromUnitVectors(v,new THREE.Vector3(0,1,0));this.state='idle';this.setScreen('SUBJECT 0'+n+'\n'+this.subjects[n-1]);},
  tick:function(t,dt){if(!dt)return;const d=Math.min(dt,50)/1000,o=this.el.object3D;
   if(this.state==='held'&&this.hand){const h=this.hand.object3D;h.getWorldQuaternion(this.q);this.pos.set(0,0,-.09).applyQuaternion(this.q).add(h.getWorldPosition(new THREE.Vector3()));if(this.samples++){const v=this.pos.clone().sub(this.last).divideScalar(d);this.vel.lerp(v,.4);}this.last.copy(this.pos);o.position.copy(this.pos);o.quaternion.copy(this.q);return;}
@@ -97,8 +97,16 @@ AFRAME.registerComponent('employee-body', {
  segment:function(mesh,a,b){const d=b.clone().sub(a);mesh.position.copy(a).add(b).multiplyScalar(.5);mesh.scale.y=d.length();if(d.lengthSq()>1e-6)mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());},
  tick:function(t,dt){
   const scene=this.el.sceneEl,xr=scene.renderer&&scene.renderer.xr;if(!xr||!xr.getSession()){this.root.visible=false;return;}
-  const T=THREE,cam=xr.getCamera(),view=cam.cameras&&cam.cameras.length?cam.cameras[0]:scene.camera;if(!view)return;
-  const h=view.getWorldPosition(new T.Vector3()),f=new T.Vector3(0,0,-1).transformDirection(view.matrixWorld);f.y=0;if(f.lengthSq()>.04){f.normalize();this.yaw=Math.atan2(-f.x,-f.z);}else f.set(-Math.sin(this.yaw),0,-Math.cos(this.yaw));
+  const T=THREE,frame=xr.getFrame(),space=xr.getReferenceSpace();
+  if(!frame||!space)return;
+  const pose=frame.getViewerPose(space);if(!pose)return;
+  const p=pose.transform.position,q=pose.transform.orientation;
+  const rig=this.el.object3D;rig.updateWorldMatrix(true,false);
+  const h=rig.localToWorld(new T.Vector3(p.x,p.y,p.z));
+  const headQ=rig.getWorldQuaternion(new T.Quaternion()).multiply(new T.Quaternion(q.x,q.y,q.z,q.w));
+  const right=new T.Vector3(1,0,0).applyQuaternion(headQ);right.y=0;
+  if(right.lengthSq()>.04){right.normalize();this.yaw=Math.atan2(-right.z,right.x);}
+  const f=new T.Vector3(-Math.sin(this.yaw),0,-Math.cos(this.yaw));
   const r=new T.Vector3(-f.z,0,f.x);const height=Math.max(.85,Math.min(2.15,h.y));const center=new T.Vector3(h.x,0,h.z).addScaledVector(f,-.13);const at=(x,y,z)=>center.clone().addScaledVector(r,x).addScaledVector(f,z).add(new T.Vector3(0,y,0));
   this.root.visible=true;this.torso.position.copy(at(0,height-.43,0));this.torso.rotation.y=this.yaw;this.torso.scale.y=Math.max(.6,height/1.65);this.hips.position.copy(at(0,height*.51,0));this.hips.rotation.y=this.yaw;this.badge.position.copy(at(0,height-.35,.109));this.badge.rotation.y=this.yaw+Math.PI;
   let speed=0;if(this.active&&dt>0)speed=Math.min(2,Math.hypot(h.x-this.prev.x,h.z-this.prev.z)/(dt/1000));this.prev.copy(h);this.active=true;this.phase+=Math.min(dt||0,50)*.009*speed;
@@ -110,7 +118,7 @@ AFRAME.registerComponent('awakening',{
  init:function(){this.started=false;this.timers=[];const scene=this.el;scene.addEventListener('enter-vr',()=>{if(this.started)return;this.started=true;const fade=document.getElementById('wakeFade'),msg=document.getElementById('wakeText');fade.setAttribute('visible',true);fade.setAttribute('animation','property: material.opacity; from: 1; to: 0; dur: 2200; easing: easeInOutQuad');msg.setAttribute('visible',true);const lines=['GOOD MORNING, VARIABLE SEVEN.','YOUR EVALUATION IS ABOUT TO BEGIN.','LOOK DOWN. CHECK YOUR IDENTIFICATION.','APPROACH THE TABLE. ROLL THE DIE.'];lines.forEach((line,i)=>this.timers.push(setTimeout(()=>{msg.setAttribute('value',line);try{if(window.speechSynthesis){const u=new SpeechSynthesisUtterance(line);u.rate=.83;u.pitch=.75;speechSynthesis.speak(u);}}catch(e){}},2300+i*3600)));this.timers.push(setTimeout(()=>{msg.setAttribute('visible',false);fade.setAttribute('visible',false);},16800));});scene.addEventListener('exit-vr',()=>{this.timers.forEach(clearTimeout);this.timers=[];document.getElementById('wakeText').setAttribute('visible',false);document.getElementById('wakeFade').setAttribute('visible',false);if(window.speechSynthesis)speechSynthesis.cancel();});}
 });
 </script></head><body>
-<div id="build" style="position:fixed;top:8px;left:8px;z-index:9999;color:white;background:#222;padding:8px;font:14px monospace;pointer-events:none">BUILD 0.06 - THE AWAKENING</div><a-scene awakening chamber-atmosphere background="color: #080808">
+<div id="build" style="position:fixed;top:8px;left:8px;z-index:9999;color:white;background:#222;padding:8px;font:14px monospace;pointer-events:none">BUILD 0.06.1 - THE AWAKENING</div><a-scene awakening chamber-atmosphere background="color: #080808">
 <a-light type="ambient" intensity="0.48" color="#aabbaa"></a-light>
 <a-light id="main-light" type="point" position="0 2.65 0" intensity="1.2" color="#ccccaa"></a-light>
 <a-box position="0 -0.1 0" width="6" height="0.2" depth="6" data-surface="tile" color="#ffffff"></a-box>
@@ -129,7 +137,7 @@ AFRAME.registerComponent('awakening',{
 <a-box position="0 1.65 -2.6" width="1.8" height="0.65" depth="0.1" color="#080e08"></a-box>
 <a-text id="screen" value="EMPLOYEE 07\nGRIP OR TRIGGER THE DIE" position="0 1.65 -2.53" align="center" width="2.5" color="#55ff77"></a-text>
 <a-text value="CONTAINMENT: VARIABLE 7" position="0 2.8 -2.85" align="center" width="4" color="#bbbbbb"></a-text>
-<a-text value="EMPLOYEE 07 | BUILD 0.06" position="-2.85 1.7 0" rotation="0 90 0" align="center" width="3" color="#aaaaaa"></a-text>
+<a-text value="EMPLOYEE 07 | BUILD 0.06.1" position="-2.85 1.7 0" rotation="0 90 0" align="center" width="3" color="#aaaaaa"></a-text>
 <a-box position="-2.35 1.5 -2.83" width="0.12" height="2.85" depth="0.15" color="#292e2b" ></a-box>
 <a-box position="2.35 1.5 -2.83" width="0.12" height="2.85" depth="0.15" color="#292e2b" ></a-box>
 <a-box position="-2.85 .16 -2" width="0.09" height="0.24" depth="1.35" color="#303831" ></a-box>
@@ -176,6 +184,6 @@ AFRAME.registerComponent('awakening',{
 <a-box position="-1.35 1.75 -2.70" width="0.25" height="0.018" depth="0.018" color="#111613" ></a-box>
 <a-box position="-1.35 1.80 -2.70" width="0.25" height="0.018" depth="0.018" color="#111613" ></a-box>
 <a-text value="INTERCOM" position="-1.35 1.99 -2.69" rotation="0 0 0" align="center" width="0.55" color="#b8c5ae"></a-text>
-<a-text value="BUILD 0.06" position="1.55 2.22 -2.72" rotation="0 0 0" align="center" width="1.2" color="#b8c5ae"></a-text>
+<a-text value="BUILD 0.06.1" position="1.55 2.22 -2.72" rotation="0 0 0" align="center" width="1.2" color="#b8c5ae"></a-text>
 <a-entity id="player" employee-body room-walk position="0 0 0.5"><a-entity camera position="0 1.6 0" look-controls><a-plane id="wakeFade" position="0 0 -.18" width="2" height="2" visible="false" material="shader: flat; color: #000; transparent: true; opacity: 1; depthTest: false; depthWrite: false"></a-plane><a-text id="wakeText" value="" position="0 -.24 -.9" align="center" width="1.65" color="#c3e3b9" visible="false" material="depthTest: false"></a-text><a-entity cursor="rayOrigin: mouse" raycaster="objects: .interactive"></a-entity></a-entity><a-entity id="leftHand" laser-controls="hand: left; model: false" raycaster="objects: .interactive"><a-box position="0 -.025 -.045" width=".085" height=".055" depth=".12" color="#676f65"></a-box><a-box position="0 -.025 -.115" width=".078" height=".038" depth=".045" color="#313832"></a-box><a-box position="0 -.025 .04" width=".092" height=".065" depth=".06" color="#a4a49a"></a-box></a-entity><a-entity id="rightHand" laser-controls="hand: right; model: false" raycaster="objects: .interactive"><a-box position="0 -.025 -.045" width=".085" height=".055" depth=".12" color="#676f65"></a-box><a-box position="0 -.025 -.115" width=".078" height=".038" depth=".045" color="#313832"></a-box><a-box position="0 -.025 .04" width=".092" height=".065" depth=".06" color="#a4a49a"></a-box></a-entity></a-entity>
 </a-scene></body></html>
