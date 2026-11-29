@@ -1,45 +1,25 @@
-
-
 <!DOCTYPE html>
-
-<html>
-
-<head>
-
-  <meta charset="utf-8">
-
-  <title>Containment: Variable 7</title>
-
-  <script src="https://aframe.io/releases/1.7.1/aframe.min.js"></script>
-
-  <script>
-
-    AFRAME.registerComponent("dice-roll", {
-
-      init: function () {
-
-        let rolling = false;
-
-        const subjects = [
-
-          "01 - THE WATCHER",
-
-          "02 - THE DEALER",
-
-          "03 - THE MIMIC",
-
-          "04 - THE HOUND",
-
-          "05 - THE MARIONETTE",
-
-          "06 - THE ANOMALY"
-
-        ];
-
-         this.el.addEventListener("click", () => {
-
-                                  </a-scene>
-
-</body>
-
-</html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Containment: Variable 7</title><script src="https://aframe.io/releases/1.7.1/aframe.min.js"></script><script>
+AFRAME.registerComponent('dice-roll',{init:function(){let rolling=false;const subjects=['THE WATCHER','THE DEALER','THE MIMIC','THE HOUND','THE MARIONETTE','THE ANOMALY'];this.el.addEventListener('click',()=>{if(rolling)return;rolling=true;const die=this.el,number=document.querySelector('#number'),screen=document.querySelector('#screen');screen.setAttribute('value','SELECTING SUBJECT...');const timer=setInterval(()=>{number.setAttribute('value',String(1+Math.floor(Math.random()*6)));die.setAttribute('rotation',{x:Math.random()*360,y:Math.random()*360,z:Math.random()*360});},80);setTimeout(()=>{clearInterval(timer);const result=1+Math.floor(Math.random()*6);die.setAttribute('rotation','0 0 0');number.setAttribute('value',String(result));screen.setAttribute('value','SUBJECT 0'+result+'\n'+subjects[result-1]);rolling=false;},1500);});}});
+</script></head><body>
+<a-scene background="color: #080808">
+<a-light type="ambient" intensity="0.45" color="#aabbaa"></a-light>
+<a-light type="point" position="0 2.8 0" intensity="1.5" color="#ccccaa"></a-light>
+<a-box position="0 -0.1 0" width="6" height="0.2" depth="6" color="#343937"></a-box>
+<a-box position="0 3 0" width="6" height="0.1" depth="6" color="#282828"></a-box>
+<a-box position="0 1.5 -3" width="6" height="3" depth="0.2" color="#454945"></a-box>
+<a-box position="0 1.5 3" width="6" height="3" depth="0.2" color="#454945"></a-box>
+<a-box position="-3 1.5 0" width="0.2" height="3" depth="6" color="#353935"></a-box>
+<a-box position="3 1.5 0" width="0.2" height="3" depth="6" color="#353935"></a-box>
+<a-box position="0 1.2 -2.85" width="1.6" height="2.4" depth="0.15" color="#151515"></a-box>
+<a-box position="0 2.55 -2.7" width="0.6" height="0.12" depth="0.1" material="color: red; emissive: red; emissiveIntensity: 0.7"></a-box>
+<a-box position="0 0.95 -1.2" width="1.8" height="0.12" depth="0.9" color="#5c605e" metalness="0.5"></a-box>
+<a-box position="-0.7 0.45 -1.2" width="0.12" height="0.9" depth="0.65" color="#303030"></a-box>
+<a-box position="0.7 0.45 -1.2" width="0.12" height="0.9" depth="0.65" color="#303030"></a-box>
+<a-box id="die" class="interactive" dice-roll position="0 1.15 -1.1" width="0.28" height="0.28" depth="0.28" color="#bdb9a5"><a-text id="number" value="?" position="0 0 0.145" align="center" color="black" width="1.4"></a-text></a-box>
+<a-box position="0 1.65 -2.6" width="1.8" height="0.65" depth="0.1" color="#080e08"></a-box>
+<a-text id="screen" value="EMPLOYEE 07\nROLL THE DIE" position="0 1.65 -2.53" align="center" width="2.5" color="#55ff77"></a-text>
+<a-text value="CONTAINMENT: VARIABLE 7" position="0 2.8 -2.85" align="center" width="4" color="#bbbbbb"></a-text>
+<a-text value="EMPLOYEE 07" position="-2.85 1.7 0" rotation="0 90 0" align="center" width="3" color="#aaaaaa"></a-text>
+<a-entity id="player" position="0 0 0.5"><a-entity camera position="0 1.6 0" look-controls><a-entity cursor="rayOrigin: mouse" raycaster="objects: .interactive"></a-entity></a-entity><a-entity laser-controls="hand: left" raycaster="objects: .interactive"></a-entity><a-entity laser-controls="hand: right" raycaster="objects: .interactive"></a-entity></a-entity>
+</a-scene></body></html>
